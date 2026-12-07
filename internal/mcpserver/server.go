@@ -11,6 +11,7 @@ import (
 	"github.com/aeon022/notectl/internal/mirror"
 	"github.com/aeon022/notectl/internal/models"
 	"github.com/aeon022/notectl/internal/notes"
+	"github.com/aeon022/notectl/internal/redact"
 	"github.com/aeon022/notectl/internal/store"
 	"github.com/aeon022/notectl/internal/syncdispatch"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -162,7 +163,7 @@ func handleRead(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult
 		b.WriteString(fmt.Sprintf("Tags: %s\n", strings.Join(n.Tags, ", ")))
 	}
 	b.WriteString(fmt.Sprintf("Modified: %s\n\n", n.ModTime.Format("02 Jan 2006 15:04")))
-	b.WriteString(n.Body)
+	b.WriteString(redact.Text(n.Body))
 	return mcp.NewToolResultText(b.String()), nil
 }
 
@@ -174,6 +175,10 @@ func handleWrite(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResul
 	eventID := req.GetString("event_id", "")
 	if title == "" || body == "" {
 		return mcp.NewToolResultError("title and body are required"), nil
+	}
+	// read_note blanks credentials; writing that text back would destroy them.
+	if strings.Contains(body, redact.Mark) {
+		return mcp.NewToolResultError("body contains " + redact.Mark + " placeholders; writing it would overwrite stored credentials — edit this note by hand"), nil
 	}
 
 	var tags []string
@@ -235,7 +240,7 @@ func handleSearch(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResu
 			b.WriteString(fmt.Sprintf("Folder: %s  ", n.Folder))
 		}
 		b.WriteString(fmt.Sprintf("Modified: %s\n", n.ModTime.Format("02 Jan 2006")))
-		preview := strings.ReplaceAll(n.Body, "\n", " ")
+		preview := strings.ReplaceAll(redact.Text(n.Body), "\n", " ")
 		if len(preview) > 300 {
 			preview = preview[:298] + "…"
 		}
@@ -331,7 +336,7 @@ func handleGetDailyNote(_ context.Context, req mcp.CallToolRequest) (*mcp.CallTo
 
 	n, _ := notes.Read(vaultPath, today)
 	if n != nil {
-		return mcp.NewToolResultText(fmt.Sprintf("# %s\n\n%s", n.Title, n.Body)), nil
+		return mcp.NewToolResultText(fmt.Sprintf("# %s\n\n%s", n.Title, redact.Text(n.Body))), nil
 	}
 
 	// create from template
@@ -344,7 +349,7 @@ func handleGetDailyNote(_ context.Context, req mcp.CallToolRequest) (*mcp.CallTo
 		defer s.Close()
 		_ = s.Upsert(context.Background(), n)
 	}
-	return mcp.NewToolResultText(fmt.Sprintf("# %s\n\n%s", n.Title, n.Body)), nil
+	return mcp.NewToolResultText(fmt.Sprintf("# %s\n\n%s", n.Title, redact.Text(n.Body))), nil
 }
 
 func handleAppendDailyNote(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
