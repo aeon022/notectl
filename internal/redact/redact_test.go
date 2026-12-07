@@ -19,6 +19,8 @@ func TestText(t *testing.T) {
 		"pwd: s3cr%t?x",
 		"password\ns3cr%t?x",
 		"Kennwort lautet s3cr%t?x",
+		"| Name | Passwort |\n|---|---|\n| max | s3cr%t?x |",
+		"Passwörter: s3cr%t?x",
 		`"apiKey": "s3cr%t?x"`,
 		"Passwort:\n```\ns3cr%t?x\n```",
 	} {
@@ -26,7 +28,7 @@ func TestText(t *testing.T) {
 			t.Errorf("%q -> %q", in, out)
 		}
 	}
-	for _, in := range []string{"Passwort zurücksetzen morgen", "Spin: 3", "Token-Verbrauch senken"} {
+	for _, in := range []string{"Passwort zurücksetzen morgen", "Das Passwort ist zu kurz, bitte ändern.", "The token is valid until Friday", "pwd is the shell command", "- Pass - Rückpass", "| Pin | Funktion |", "Spin: 3", "Token-Verbrauch senken"} {
 		if out := Text(in); out != in {
 			t.Errorf("changed %q -> %q", in, out)
 		}

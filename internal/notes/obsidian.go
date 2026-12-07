@@ -20,10 +20,7 @@ import (
 func List(vaultPath string, exclude []string) ([]models.Note, error) {
 	var notes []models.Note
 	err := filepath.Walk(vaultPath, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
-			return nil
-		}
-		if !strings.HasSuffix(path, ".md") {
+		if err != nil || !readable(vaultPath, path, info) {
 			return nil
 		}
 		rel, _ := filepath.Rel(vaultPath, path)
