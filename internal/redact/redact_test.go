@@ -13,6 +13,14 @@ func TestText(t *testing.T) {
 		"Passwort:\n\ns3cr%t?x",
 		"token ghp_s3cretxxxxxxxxxxxxxxxxxxxxx",
 		"API key: s3cr%t?x",
+		"| Passwort | s3cr%t?x |",
+		"Passwort - s3cr%t?x",
+		"Login: max / Pass: s3cr%t?x",
+		"pwd: s3cr%t?x",
+		"password\ns3cr%t?x",
+		"Kennwort lautet s3cr%t?x",
+		`"apiKey": "s3cr%t?x"`,
+		"Passwort:\n```\ns3cr%t?x\n```",
 	} {
 		if out := Text(in); strings.Contains(out, "s3cr") || !strings.Contains(out, Mark) {
 			t.Errorf("%q -> %q", in, out)

@@ -1,6 +1,8 @@
 package mcpserver
 
 import (
+	"context"
+	"github.com/mark3labs/mcp-go/mcp"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +35,7 @@ func TestWriteToolLogsOnceAndDebounces(t *testing.T) {
 	args := map[string]any{"title": "Ideen", "body": "erste Fassung"}
 	callTool(t, handleWrite, args)
 	args["body"] = "zweite Fassung" // same note saved again → still one entry
+	args["confirm"] = true
 	callTool(t, handleWrite, args)
 
 	evs := loggedToday(t)
@@ -81,5 +84,16 @@ func TestActionStillWorksWhenLoggingIsOff(t *testing.T) {
 	}
 	if n := len(loggedToday(t)); n != 0 {
 		t.Errorf("logged %d events while off", n)
+	}
+}
+
+func TestWriteRefusesSilentOverwrite(t *testing.T) {
+	setupTest(t)
+	activitySandbox(t)
+	args := map[string]any{"title": "Plan", "body": "a"}
+	callTool(t, handleWrite, args)
+	res, err := handleWrite(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: args}})
+	if err != nil || !res.IsError {
+		t.Fatal("second write without confirm must be refused")
 	}
 }

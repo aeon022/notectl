@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"github.com/aeon022/notectl/internal/actlog"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -53,6 +55,7 @@ func toolRead() mcp.Tool {
 
 func toolWrite() mcp.Tool {
 	return mcp.NewTool("write_note",
+		mcp.WithBoolean("confirm", mcp.Description("Replace an existing note. Only after the user approved it.")),
 		mcp.WithDescription("Write a new note into the configured source (Apple Notes, or the Obsidian vault). Creates it if it doesn't exist."),
 		mcp.WithString("title", mcp.Required(), mcp.Description("Note title (becomes the filename)")),
 		mcp.WithString("body", mcp.Required(), mcp.Description("Note content in Markdown")),
@@ -188,6 +191,10 @@ func handleWrite(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResul
 		}
 	}
 
+	if !req.GetBool("confirm", false) && noteExists(config.VaultPath(), title, folder) {
+		return mcp.NewToolResultError(fmt.Sprintf("note %q exists and would be replaced: read it, ask the user, then set confirm=true", title)), nil
+	}
+
 	n, werr := syncdispatch.WriteBySource(config.Source(), syncdispatch.WriteParams{
 		Title: title, Body: body, Tags: tags, EventID: eventID, Folder: folder, VaultPath: config.VaultPath(),
 	})
@@ -218,16 +225,17 @@ func handleSearch(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResu
 	}
 	defer s.Close()
 
-	results, err := s.List(context.Background(), store.Filter{Query: query, Tag: tag, Limit: limit})
+	results, err := s.List(context.Background(), store.Filter{Query: query, Tag: tag})
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 	if len(results) == 0 {
-		results, _ = notes.Search(config.VaultPath(), query, limit)
+		results, _ = notes.Search(config.VaultPath(), query, 0)
 		if tag != "" {
 			results = models.FilterByTag(results, tag)
 		}
 	}
+	results = visibleHits(results, query, limit)
 	if len(results) == 0 {
 		return mcp.NewToolResultText(fmt.Sprintf("No notes found for %q", query)), nil
 	}
@@ -489,4 +497,33 @@ func handleSync(_ context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, 
 		return mcp.NewToolResultError(lastErr.Error()), nil
 	}
 	return mcp.NewToolResultText("Synced — " + summary), nil
+}
+
+func visibleHits(in []models.Note, query string, limit int) []models.Note {
+	q := strings.ToLower(query)
+	var out []models.Note
+	for _, n := range in {
+		hay := strings.ToLower(n.Title + "\n" + strings.Join(n.Tags, " ") + "\n" + redact.Text(n.Body))
+		if strings.Contains(hay, q) {
+			out = append(out, n)
+		}
+		if limit > 0 && len(out) >= limit {
+			break
+		}
+	}
+	return out
+}
+
+// noteExists reports whether write_note would replace something.
+func noteExists(vault, title, folder string) bool {
+	if _, err := os.Stat(filepath.Join(vault, notes.TargetPath(title, folder))); err == nil {
+		return true
+	}
+	s, err := store.New(config.DBPath(), config.Shared())
+	if err != nil {
+		return true // unknown: ask
+	}
+	defer s.Close()
+	n, err := s.GetByTitle(context.Background(), title)
+	return err != nil || n != nil
 }

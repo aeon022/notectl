@@ -57,7 +57,7 @@ func Read(vaultPath, title string) (*models.Note, error) {
 	target := slugify(title) + ".md"
 	var found *models.Note
 	_ = filepath.Walk(vaultPath, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
+		if err != nil || !readable(vaultPath, path, info) {
 			return nil
 		}
 		if strings.EqualFold(filepath.Base(path), target) ||
@@ -87,6 +87,11 @@ func TargetPath(title, folder string) string {
 // Known limitation: buildContent only re-emits tags/event_id/created, so any
 // other frontmatter key an existing file carries is dropped on overwrite.
 func Write(vaultPath, title, body string, tags []string, folder, eventID string) (*models.Note, error) {
+	for _, v := range append([]string{title}, tags...) {
+		if strings.ContainsAny(v, "\r\n") {
+			return nil, fmt.Errorf("title and tags must be a single line")
+		}
+	}
 	dir := vaultPath
 	// folder comes from callers an AI agent can steer (MCP write_note): "../.." or an absolute path would
 	// write outside the vault. Delete already refuses these; Write must too.
@@ -127,7 +132,7 @@ func Search(vaultPath, query string, limit int) ([]models.Note, error) {
 	q := strings.ToLower(query)
 	var notes []models.Note
 	_ = filepath.Walk(vaultPath, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() || !strings.HasSuffix(path, ".md") {
+		if err != nil || !readable(vaultPath, path, info) {
 			return nil
 		}
 		data, e := os.ReadFile(path)
@@ -268,4 +273,27 @@ func stripExt(name string) string {
 		return name[:len(name)-len(ext)]
 	}
 	return name
+}
+
+// readable keeps lookups to markdown notes: no .obsidian/.git/.trash (plugins
+// keep API keys there) and no symlink that leads out of the vault.
+func readable(vaultPath, path string, info os.FileInfo) bool {
+	if info.IsDir() || !strings.HasSuffix(strings.ToLower(path), ".md") {
+		return false
+	}
+	rel, err := filepath.Rel(vaultPath, path)
+	if err != nil {
+		return false
+	}
+	for _, part := range strings.Split(rel, string(os.PathSeparator)) {
+		if strings.HasPrefix(part, ".") {
+			return false
+		}
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		real, err1 := filepath.EvalSymlinks(path)
+		root, err2 := filepath.EvalSymlinks(vaultPath)
+		return err1 == nil && err2 == nil && strings.HasPrefix(real, root+string(os.PathSeparator))
+	}
+	return true
 }
