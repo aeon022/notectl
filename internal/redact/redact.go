@@ -25,7 +25,9 @@ var (
 	pin = regexp.MustCompile(`(?i)((?:^|[^\p{L}])pin(?:[- ]?code)?[ \t:=|]+)\d{4,8}\b`)
 	// the label alone on its line, the value follows
 	dangling = regexp.MustCompile(`(?i)(?:(?:` + strong + `|` + weak + `)["'*]*[ \t]*:\**|^[#>\-* \t]*` + strong + `\**)[ \t]*$`)
-	isStrong = regexp.MustCompile(`(?i)` + strong)
+	// the line under a table header, with or without alignment colons
+	delimiter = regexp.MustCompile(`^\s*\|[ \t]*:?-`)
+	isStrong  = regexp.MustCompile(`(?i)` + strong)
 	// well-known token shapes anywhere
 	tokens = regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|polar_[a-z]{2,3}_[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})`)
 )
@@ -55,8 +57,7 @@ func Text(s string) string {
 		}
 		if !strings.HasPrefix(t, "|") {
 			secret = map[int]bool{}
-		} else if i+1 < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i+1]), "|-") ||
-			i+1 < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i+1]), "| -") {
+		} else if i+1 < len(lines) && delimiter.MatchString(lines[i+1]) {
 			for c, cell := range strings.Split(l, "|") {
 				if isStrong.MatchString(cell) {
 					secret[c] = true
