@@ -23,6 +23,9 @@ import (
 // ── Update ────────────────────────────────────────────────────────────────────
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if c, ok := theme.Watch(msg); ok {
+		return m, c
+	}
 	switch msg := msg.(type) {
 
 	case tea.WindowSizeMsg:

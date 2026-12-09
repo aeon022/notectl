@@ -2,7 +2,6 @@ package tui
 
 import (
 	"image/color"
-	"os"
 	"time"
 
 	"charm.land/bubbles/v2/spinner"
@@ -25,11 +24,10 @@ import (
 // live tea.BackgroundColorMsg on every render. This app builds all its
 // styles once, at package load, same as before v2 — adaptiveColor below is
 // the one-shot equivalent of what AdaptiveColor did implicitly.
-var isDarkBG = lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
 
 // adaptiveColor picks light or dark once, at package load — see isDarkBG.
 func adaptiveColor(light, dark string) color.Color {
-	if isDarkBG {
+	if theme.IsDark() { // follows live light/dark switches (theme.Watch)
 		return lipgloss.Color(dark)
 	}
 	return lipgloss.Color(light)
@@ -293,7 +291,7 @@ func Run(openPath string) error {
 }
 
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(loadNotesCmd("", "", ""), doSyncCmd(), tea.RequestWindowSize, m.sp.Tick, loadLastSyncedCmd())
+	return tea.Batch(theme.WatchCmd(), loadNotesCmd("", "", ""), doSyncCmd(), tea.RequestWindowSize, m.sp.Tick, loadLastSyncedCmd())
 }
 
 type lastSyncedLoadedMsg struct{ t time.Time }
